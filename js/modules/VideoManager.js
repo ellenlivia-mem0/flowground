@@ -5,10 +5,7 @@ class VideoManager {
     }
 
     /**
-     * 비디오 엘리먼트를 생성하고 DOM에 추가합니다.
-     * @param {HTMLElement} $wrapper - 비디오를 추가할 부모 컨테이너
-     * @param {number} width - 비디오 너비
-     * @param {number} height - 비디오 높이
+     * Create a video element and append it to the DOM.
      */
     init($wrapper, width, height) {
 
@@ -36,7 +33,7 @@ class VideoManager {
     }
 
     /**
-     * 비디오 엘리먼트의 크기를 조절합니다.
+     * Resize the video element.
      */
     setSize(width, height) {
         if (!this.video) return;
@@ -47,12 +44,10 @@ class VideoManager {
     }
 
     /**
-     * 카메라 권한(getUserMedia)을 요청하고 비디오 스트림을 시작합니다.
-     * @throws {Error} 사용자가 권한을 거부할 경우 에러 발생
+     * Request camera permission (getUserMedia) and start video stream.
      */
     async startCamera() {
         try {
-            // this.width와 this.height 값의 절반을 해상도로 설정합니다.
             const targetWidth = Math.floor(this.video.width / 2);
             const targetHeight = Math.floor(this.video.height / 2);
 
@@ -62,16 +57,16 @@ class VideoManager {
                     height: { ideal: targetHeight }
                 }
             };
-            this.stream = await navigator.mediaDevices.getUserMedia(constraints); // 사용자에게 권한 요청
+            this.stream = await navigator.mediaDevices.getUserMedia(constraints);
             this.video.srcObject = this.stream;
         } catch (err) {
-            console.error('웹캠 접근 실패:', err);
-            throw err; // 에러를 상위로 전파하여 LandingPage에서 catch하도록 함
+            console.error('Webcam access failed:', err);
+            throw err;
         }
     }
 
     /**
-     * (디버그용) 로컬 비디오 파일을 로드합니다.
+     * (Debug) Load a local video file.
      */
     async loadVideoFile(filePath) {
         try {
@@ -81,38 +76,37 @@ class VideoManager {
             this.video.muted = true;
         await this.video.play();
         } catch (err) {
-            console.error(filePath, '동영상 접근 실패:', err);
-            throw err; // 에러를 상위로 전파하여 LandingPage에서 catch하도록 함
+            console.error(filePath, 'Video access failed:', err);
+            throw err;
         }
     }
 
     /**
-     * 비디오 DOM 엘리먼트를 반환합니다.
-     * @returns {HTMLVideoElement}
+     * Return the video DOM element.
      */
     getElement() {
         return this.video;
     }
 
     /**
-     * 스트림을 중지하고 비디오 엘리먼트를 DOM에서 제거합니다.
+     * Stop the stream and remove the video element from the DOM.
      */
     destroy() {
         console.log("Destroying VideoManager...");
 
-        // 1. 카메라 스트림(MediaStream) 중지
+        // 1. Stop camera stream (MediaStream)
         if (this.stream) {
             this.stream.getTracks().forEach(track => track.stop());
             this.stream = null;
         }
 
-        // 2. 비디오 요소 정리
+        // 2. Clean up video element
         if (this.video) {
             this.video.pause();
             this.video.srcObject = null;
             this.video.src = "";
 
-            // 3. DOM에서 요소 제거
+            // 3. Remove element from DOM
             if (this.video.parentNode) {
                 this.video.parentNode.removeChild(this.video);
             }

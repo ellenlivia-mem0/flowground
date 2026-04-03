@@ -15,7 +15,7 @@ void main(){
         vec2 vel = texture2D(velocity, uv).xy;
         vec2 uv2 = uv - vel * dt * ratio;
         float newDensity = texture2D(density, clamp(uv2, 0.0, 1.0)).x;
-        
+
         gl_FragColor = vec4(newDensity, 0.0, 0.0, 1.0);
     } else {
         vec2 spot_new = uv;
@@ -26,7 +26,7 @@ void main(){
 
         // forward trace
         vec2 spot_new2 = spot_old + vel_new1 * dt * ratio;
-        
+
         vec2 error = spot_new2 - spot_new;
 
         vec2 spot_new3 = spot_new - error / 2.0;
@@ -34,7 +34,7 @@ void main(){
 
         // back trace 2
         vec2 spot_old2 = spot_new3 - vel_2 * dt * ratio;
-        float lambda = 0.99; // 확산 계수 조절
+        float lambda = 0.99; // Diffusion coefficient adjustment
 
         float newDensity = texture2D(density, clamp(spot_old2, 0.0, 1.0)).x;
         gl_FragColor = vec4(newDensity*lambda, 0.0, 0.0, 1.0);

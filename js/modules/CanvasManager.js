@@ -25,13 +25,16 @@ class CanvasManager {
         this.ctx = this.canvas.getContext('2d');
         this.drawingUtils = new DrawingUtils(this.ctx);
 
-        this.canvas.style.position = 'absolute';
-        this.canvas.style.top = '0';
-        this.canvas.style.left = '0%';
-        this.canvas.style.transform = 'translateX(10%) translateY(50%)';
+        this.canvas.style.position = 'fixed';
+        this.canvas.style.bottom = '20px';
+        this.canvas.style.left = '50%';
+        this.canvas.style.transform = 'translateX(-50%)';
         this.canvas.style.pointerEvents = 'none';
         this.canvas.style.zIndex = '9';
-        this.canvas.style.objectFit = 'cover'
+        this.canvas.style.objectFit = 'cover';
+        this.canvas.style.borderRadius = '12px';
+        this.canvas.style.border = '1px solid rgba(255,255,255,0.06)';
+        this.canvas.style.opacity = '0.7';
 
         this.setSize(width, height);
         $wrapper.appendChild(this.canvas);
@@ -40,7 +43,7 @@ class CanvasManager {
         // console.log(this.drawUtils);
     }
     getElement() {
-        // 호출 시 
+        // On call
     // const { video, ctx } = VideoManager.getElement();
     // CanvasManager.draw(video, landmarks)
     // CanvasManager.draw(video, landmarks)
@@ -50,37 +53,37 @@ class CanvasManager {
     setSize(width, height) {
         const scaler = 0.2;
 
-        // 실제 캔버스 해상도 (픽셀 단위)
+        // Actual canvas resolution (in pixels)
         this.canvas.width = width * scaler;
         this.canvas.height = height * scaler;
 
-        // 화면에 표시될 CSS 크기 (같은 비율로 줄여야 실제 크기 줄어듦)
+        // CSS size displayed on screen (must be scaled by the same ratio to reduce the actual size)
         this.canvas.style.width = `${width * scaler}px`;
         this.canvas.style.height = `${height * scaler}px`;
     }
 
     drawVideo(video){
-        this.ctx.save(); // push() pop() 역할
-        this.ctx.scale(-1, 1);  // 좌우 반전
+        this.ctx.save(); // acts as push() / pop()
+        this.ctx.scale(-1, 1);  // horizontal flip
         const canvasRatio = this.canvas.width / this.canvas.height;
         const videoRatio = video.videoWidth / video.videoHeight;
 
         let drawWidth, drawHeight, offsetX, offsetY;
 
         if (videoRatio > canvasRatio) {
-            // 비디오가 캔버스보다 가로로 더 길쭉한 경우 (가로가 잘림)
+            // Video is wider than the canvas (horizontal sides are cropped)
             drawHeight = this.canvas.height;
             drawWidth = drawHeight * videoRatio;
             offsetX = (this.canvas.width - drawWidth) / 2;
             offsetY = 0;
         } else {
-            // 비디오가 캔버스보다 세로로 더 길쭉한 경우 (세로가 잘림)
+            // Video is taller than the canvas (vertical sides are cropped)
             drawWidth = this.canvas.width;
             drawHeight = drawWidth / videoRatio;
             offsetX = 0;
             offsetY = (this.canvas.height - drawHeight) / 2;
         }        
-        // 계산된 크기와 위치로 비디오를 그립니다.
+        // Draw the video with the calculated size and position.
         this.ctx.drawImage(video, -(offsetX + drawWidth), offsetY, drawWidth, drawHeight);
 
         this.ctx.restore();
@@ -91,17 +94,17 @@ class CanvasManager {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this.drawVideo(video);
 
-        // 좌우 반전
+        // Horizontal flip
         this.ctx.translate(this.canvas.width, 0);
         this.ctx.scale(-1, 1);
 
         if (allLandmarks.length > 0) {
             allLandmarks.forEach((personLandmarks, idx) => {
-                // 색상 & 라벨
+                // Color & label
                 const color = this.getColorForPerson(idx);
-                const label = `Person ${idx + 1}`; // 필요하면 이름 배열로 대체 가능
+                const label = `Person ${idx + 1}`; // replace with a name array if needed
 
-                // PoseLandmarker에서 공식 POSE_CONNECTIONS를 가져와 사용합니다.
+                // Fetch and use the official POSE_CONNECTIONS from PoseLandmarker.
                 this.drawingUtils.drawConnectors(
                     personLandmarks, 
                     PoseLandmarker.POSE_CONNECTIONS, 
@@ -113,7 +116,7 @@ class CanvasManager {
                     { radius: 3, color }
                 );
 
-                // 바운딩 박스 + 라벨 그리기
+                // Draw bounding box + label
                 this.drawBox(personLandmarks, color, label);
             });
         }
@@ -121,17 +124,17 @@ class CanvasManager {
         this.ctx.restore();
     }
 
-    // 사람별 랜덤 색상 생성
+    // Color per person
     getColorForPerson(idx) {
-        const colors = ["lime", "cyan", "yellow", "magenta", "orange"];
+        const colors = ["#a78bfa", "#38bdf8", "#f472b6", "#fb923c", "#34d399"];
         return colors[idx % colors.length];
     }
 
-    // 바운딩 박스 + 라벨
-    drawBox(personLandmarks, color = "lime", label = "") {
+    // Bounding box + label
+    drawBox(personLandmarks, color = "#a78bfa", label = "") {
         if (!personLandmarks || personLandmarks.length === 0) return;
 
-        // [오류 수정] 유사 배열 객체를 진짜 배열로 변환하여 .map()을 안전하게 사용합니다.
+        // [Bug fix] Convert the array-like object to a real array so .map() can be used safely.
         const landmarksArray = Array.from(personLandmarks);
 
         const xs = landmarksArray.map(p => p.x * this.canvas.width);
@@ -146,11 +149,11 @@ class CanvasManager {
         this.ctx.lineWidth = 1;
         this.ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
 
-        // 라벨 배경
+        // Label background
         this.ctx.fillStyle = color;
         this.ctx.fillRect(minX, minY - 20, this.ctx.measureText(label).width + 10, 20);
 
-        // 라벨 텍스트
+        // Label text
         this.ctx.fillStyle = "black";
         this.ctx.font = "14px Arial";
         this.ctx.fillText(label, minX + 5, minY - 5);

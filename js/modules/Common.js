@@ -32,7 +32,7 @@ class Common{
 
         this.renderer.setSize( this.width, this.height );
 
-        this.renderer.setClearColor( 0x000000 );
+        this.renderer.setClearColor( 0x03000f );
 
         this.renderer.setPixelRatio(this.pixelRatio);
 

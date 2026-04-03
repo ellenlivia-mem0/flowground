@@ -25,8 +25,8 @@ export const BODY_PART_ORDER = [
     'center',       // 3
     'leftShoulder', // 4
     'rightShoulder',// 5
-    'leftHeap',     // 6 
-    'rightHeap',    // 7 
+    'leftHeap',     // 6
+    'rightHeap',    // 7
     'leftFoot',     // 8
     'rightFoot',    // 9
     'leftElbow',    // 10
@@ -34,11 +34,11 @@ export const BODY_PART_ORDER = [
     'leftKnee',     // 12
     'rightKnee'     // 13
 ];
-// GLSL의 MAX_POSITIONS와 일치시켜야 합니다.
+// Must match MAX_POSITIONS in GLSL.
 export const MAX_BODY_PARTS = BODY_PART_ORDER.length; // 13
-export const MAX_PEOPLE = 2; // ✅ 앱이 지원할 최대 인원수 (예: 4명)
+export const MAX_PEOPLE = 2; // Maximum number of people the app supports (e.g. 4)
 
-// 유효하지 않은 좌표를 나타내는 특수 값 (sentinel value)
+// Special sentinel value representing an invalid coordinate
 const INACTIVE_VEC2 = new THREE.Vector2(-10.0, -10.0);
 
 
@@ -64,29 +64,29 @@ export default class Simulation {
             // for calc pressure
             div: null,
 
-            // for calc poisson equation 
+            // for calc poisson equation
             pressure_0: null,
             pressure_1: null,
 
             gradient: null,
         };
 
-        this.options = { // reference 값으로 변경 하자마자 값이 바뀜.
+        this.options = {
             iterations_poisson: 32,
             iterations_viscous: 32,
-            osc_strength: 0.04,
-            n_strength: 0.02,
-            mouse_force: 15,
+            osc_strength: 0.06,
+            n_strength: 0.035,
+            mouse_force: 20,
             resolution: 0.5,
-            cursor_size: 60,
-            buoyancy: 0.05,
-            viscous: 250,
+            cursor_size: 70,
+            buoyancy: 0.07,
+            viscous: 280,
             isBounce: false,
-            dt: 0.020,
+            dt: 0.016,
             isViscous: false,
             BFECC: true,
             isMouse: false
-        }; // 컨트롤의 파라미터 초기값
+        };
         this.controls = new Controls(this.options);
         this.fboSize = new THREE.Vector2();
         this.cellScale = new THREE.Vector2();
@@ -105,9 +105,9 @@ export default class Simulation {
 
     createAllFBO() {
         const type = (/(iPad|iPhone|iPod)/g.test(navigator.userAgent)) ? THREE.HalfFloatType : THREE.FloatType;
-        // / /g 정규식 리터럴 안에 문자 넣고, or 연산자 | 사용
+        // Place characters inside /  /g regex literal, use | OR operator
 
-        for (let key in this.fbos) { // fbos 를 돌면서 fbo에 RT 할당.
+        for (let key in this.fbos) { // Iterate over fbos and assign RT to each fbo.
             this.fbos[key] = new THREE.WebGLRenderTarget(
                 this.fboSize.x,
                 this.fboSize.y,
@@ -117,7 +117,7 @@ export default class Simulation {
     }
 
     createShaderPass() {
-        // 배열 초기화
+        // Initialize array
         this.shaderPasses = [];
 
         this.advection = new Advection({
@@ -242,7 +242,7 @@ export default class Simulation {
             dt: this.options.dt,
         });
 
-        this.density = new Density({ // Density constructor radius 추가됨. 조절 여부?
+        this.density = new Density({ // Density constructor radius added. Adjust?
             cellScale: this.cellScale,
             boundarySpace: this.boundarySpace,
             cursor_size: this.options.cursor_size,
@@ -284,7 +284,7 @@ export default class Simulation {
     calcSize() {
         const width = Math.round(this.options.resolution * Common.width);
         const height = Math.round(this.options.resolution * Common.height);
-        console.log(`격자 해상도 : ${width} x ${height}`)
+        console.log(`Grid resolution : ${width} x ${height}`)
         const px_x = 1.0 / width;
         const px_y = 1.0 / height;
 
@@ -301,9 +301,9 @@ export default class Simulation {
     }
 
     /**
-     * 특정 신체 부위에 외부 힘을 적용하는 헬퍼 함수.
-     * @param {object} part - { coords, diff, moved } 속성을 가진 신체 부위 객체.
-     * @param {object} forceUpdater - 힘을 업데이트하는 셰이더 래퍼 객체.
+     * Helper function that applies external force to a specific body part.
+     * @param {object} part - Body part object with { coords, diff, moved } properties.
+     * @param {object} forceUpdater - Shader wrapper object that updates the force.
      */
     applyExternalForce(part, forceUpdater) {
         if (part && part.moved) {
@@ -318,19 +318,19 @@ export default class Simulation {
     }
 
     /**
-     * 한 사람의 신체 데이터에서 유효한 경계 내의 좌표만 필터링하여 반환합니다.
-     * @param {object} person - head, leftHand 등이 포함된 한 사람의 객체
-     * @returns {THREE.Vector2[]} 유효한 좌표(Vector2)들의 배열
+     * Filters and returns only the coordinates within valid bounds from a person's body data.
+     * @param {object} person - A single person's object containing head, leftHand, etc.
+     * @returns {THREE.Vector2[]} Array of valid coordinates (Vector2)
      */
     _getFilteredBodyCoords(person) {
-        // 1. 유효 영역 경계 계산
+        // 1. Calculate valid area boundary
         const cursorSize = this.options.cursor_size;
         const boundaryX = 1.0 - (cursorSize * this.cellScale.x) - (this.cellScale.x * 2.0);
         const boundaryY = 1.0 - (cursorSize * this.cellScale.y) - (this.cellScale.y * 2.0);
         // console.log(boundaryX, boundaryY)
         const filteredCoords = {};
 
-        // 2. person 객체의 모든 신체 부위를 순회
+        // 2. Iterate over all body parts of the person object
         for (const [partName, partData] of Object.entries(person)) {
             //console.log(partName, partData);
             if (partData?.coords) {
@@ -339,11 +339,11 @@ export default class Simulation {
                     pos.y > -boundaryY && pos.y < boundaryY;
 
                 if (isInside) {
-                    // 경계 내에 있을 때만 객체에 해당 부위를 추가합니다.
+                    // Add this part to the object only when it is inside the boundary.
                     filteredCoords[partName] = partData;
                 }
                 else {
-                    // 전개 구문(...)을 사용해 partData를 얕게 복사하고, coords 속성만 덮어씁니다.
+                    // Shallow-copy partData using spread syntax (...) and override only the coords property.
                     filteredCoords[partName] = {
                         ...partData,
                         coords: INACTIVE_VEC2
@@ -355,11 +355,11 @@ export default class Simulation {
     }
 
     update() {
-        // --- 0. 데이터 준비: 트래커로부터 사용자 정보를 한 번만 가져옵니다. ---
+        // --- 0. Data preparation: fetch user info from the tracker only once. ---
         const people = this.activeTracker ? this.activeTracker.getPeople() : [];
 
-        // --- 1. 경계 및 이류(Advection) 계산 ---
-        if (this.options.isBounce) { // 경계 여부
+        // --- 1. Boundary and Advection calculation ---
+        if (this.options.isBounce) { // boundary check
             this.boundarySpace.set(0, 0);
         } else {
             this.boundarySpace.copy(this.cellScale);
@@ -369,7 +369,7 @@ export default class Simulation {
 
 
         let allBodyCoords = [];
-        // --- 2. 외부 힘(External Forces) 적용 ---
+        // --- 2. Apply External Forces ---
         if (this.options.isMouse) {
             this.applyExternalForce(Mouse, this.externalForce);
         } else if (this.activeTracker) {
@@ -383,10 +383,10 @@ export default class Simulation {
                 this.applyExternalForce(person.rightHand, this.externalForceRight);
                 // console.log("right", person.rightHand.coords, "diff", person.rightHand.diff);
 
-                // --- 양손을 이용한 Swirl 효과 적용 ---
+                // --- Apply Swirl effect using both hands ---
                 const { leftHand, rightHand, leftElbow, rightElbow } = person;
 
-                // // 양손이 모두 감지되고 움직였을 때만 와류를 생성합니다.
+                // // Create a vortex only when both hands are detected and moving.
                 if ((leftHand.coords.x !== INACTIVE_VEC2.x || leftHand.coords.y !== INACTIVE_VEC2.y) &&
                     (leftElbow.coords.x !== INACTIVE_VEC2.x || leftElbow.coords.y !== INACTIVE_VEC2.y)) {
 
@@ -397,7 +397,7 @@ export default class Simulation {
                         cursor_size: this.options.cursor_size,
                         dt: this.options.dt,
                         cellScale: this.cellScale,
-                        mouse_force: this.options.mouse_force // 힘의 세기 조절
+                        mouse_force: this.options.mouse_force // Force intensity adjustment
                     });
                 }
                 if ((rightHand.coords.x !== INACTIVE_VEC2.x || rightHand.coords.y !== INACTIVE_VEC2.y)
@@ -410,7 +410,7 @@ export default class Simulation {
                         cursor_size: this.options.cursor_size,
                         dt : this.options.dt,
                         cellScale: this.cellScale,
-                        mouse_force: this.options.mouse_force // 힘의 세기 조절
+                        mouse_force: this.options.mouse_force // Force intensity adjustment
                     });
                 }
             });
@@ -418,11 +418,11 @@ export default class Simulation {
         this.noise.update({ fboSize: this.fboSize, dt: this.options.dt, strength : this.options.n_strength });
         this.buoyancy.update({
             density: this.fbos.density_0,
-            buoyancy: this.options.buoyancy, // (부력 강도)
+            buoyancy: this.options.buoyancy, // (buoyancy strength)
             dt: this.options.dt
         });
 
-        // --- 3. 유체 물리 계산 ---
+        // --- 3. Fluid physics calculation ---
         let vel = this.fbos.vel_1;
 
         if (this.options.isViscous) {
@@ -441,17 +441,17 @@ export default class Simulation {
 
         this.pressure.update({ vel, pressure });
 
-        //--- 4. 밀도 이류 (Density Advection) 업데이트 ---
+        //--- 4. Density Advection update ---
         this.densityAdvection.update(this.options);
 
-        // --- 5. 밀도 확산(Diffusion) 업데이트 ---
+        // --- 5. Density Diffusion update ---
         this.densityDiffuse.update({
             viscosity: this.options.viscous,
             iterations: this.options.iterations_viscous,
             dt: this.options.dt
         });
 
-        // allBodyCoords 배열을 MAX_PEOPLE 개수만큼 "자릅니다".
+        // Trim the allBodyCoords array to MAX_PEOPLE entries.
         if (this.options.isMouse) {
             this.density.update({
                     cursor_size: this.options.cursor_size,
@@ -485,23 +485,23 @@ export default class Simulation {
         console.log("Destroying Simulation (FBOs and Shaders)...");
         try {
             this.controls?.destroy();
-            // 1. 모든 FBO 텍스처를 GPU 메모리에서 해제
+            // 1. Release all FBO textures from GPU memory
             for (const key in this.fbos) {
                 if (this.fbos[key]) {
                     this.fbos[key].dispose();
                 }
             }
 
-            // 2. 모든 ShaderPass 모듈의 리소스(geometry, material) 해제
+            // 2. Release resources (geometry, material) for all ShaderPass modules
             for (const pass of this.shaderPasses) {
                 if (pass.dispose) {
                     pass.dispose();
                 }
             }
         } catch (e) {
-            console.error("Simulation 리소스 해제 중 오류:", e);
+            console.error("Error while releasing Simulation resources:", e);
         } finally {
-            // 3. 모든 참조를 null로 설정
+            // 3. Set all references to null
             this.fbos = {};
             this.shaderPasses = [];
             this.activeTracker = null;

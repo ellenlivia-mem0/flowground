@@ -9,15 +9,15 @@ import color_grad from "./glsl/sim/color_grad.frag";
 
 export default class Output{
      /**
-     * @param {object} props - Webgl.js에서 전달받는 속성. { activeTracker, options }를 포함합니다.
+     * @param {object} props - Properties passed from Webgl.js. Includes { activeTracker, options }.
      */
     constructor(props) {
-        this._destroyed = false; // 리소스 해제 플래그 추가
+        this._destroyed = false; // Resource release flag
         this.init(props);
     }
 
     /**
-     * @param {object} props - 생성자에서 전달받은 활성화된 tracking 모듈
+     * @param {object} props - The active tracking module passed from the constructor
      */
     init(props) {
         this.simulation = new Simulation(props);
@@ -37,6 +37,9 @@ export default class Output{
                     },
                     boundarySpace: {
                         value: new THREE.Vector2()
+                    },
+                    u_time: {
+                        value: 0.0
                     }
                 },
             })
@@ -49,49 +52,50 @@ export default class Output{
     }
 
     resize() {
-        if (this._destroyed) return; // 이미 해제되었다면 실행 중지
+        if (this._destroyed) return; // Stop if already destroyed
         this.simulation.resize();
     }
 
     render() {
-        if (this._destroyed) return; // 이미 해제되었다면 실행 중지
+        if (this._destroyed) return; // Stop if already destroyed
         Common.renderer.setRenderTarget(null);
         Common.renderer.render(this.scene, this.camera);
     }
 
     update() {
-        if (this._destroyed) return; // 이미 해제되었다면 실행 중지
+        if (this._destroyed) return;
+        this.output.material.uniforms.u_time.value = Common.time;
         this.simulation.update();
         this.render();
     }
     destroy() {
-        // 중복 호출 방지
+        // Prevent duplicate calls
         if (this._destroyed) {
-            console.warn("Output이 이미 destroy되었습니다.");
+            console.warn("Output has already been destroyed.");
             return;
         }
         console.log("Destroying Output...");
-        
+
         try {
-            // 1. 시뮬레이션 리소스 연쇄 정리 (가장 중요)
+            // 1. Chain-clean simulation resources (most important)
             if (this.simulation && this.simulation.destroy) {
                 this.simulation.destroy();
             }
 
-            // 2. Output의 Three.js 리소스(최종 화면 메쉬) 정리
+            // 2. Clean up Output's Three.js resources (final screen mesh)
             if (this.output) {
                 if (this.output.geometry) this.output.geometry.dispose();
                 if (this.output.material) this.output.material.dispose();
                 if (this.scene) this.scene.remove(this.output);
             }
         } catch (e) {
-            console.error("Output 리소스 해제 중 오류 발생:", e);
+            console.error("Error while releasing Output resources:", e);
         } finally {
-            // 3. 참조 해제
+            // 3. Release references
             this.simulation = null;
             this.output = null;
             this.scene = null;
-            this.camera = null; // camera 참조도 해제
+            this.camera = null; // Release camera reference as well
             this._destroyed = true;
         }
     }

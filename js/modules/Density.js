@@ -13,19 +13,19 @@ export default class Density extends ShaderPass {
             material: {
                 vertexShader: face_vert,
                 fragmentShader: `
-                    // MAX_BODY_PARTS 정의
+                    // Define MAX_BODY_PARTS
                     #define MAX_TOTAL_PARTS ${MAX_TOTAL_PARTS}
-                    
-                    // 기존 셰이더 코드
+
+                    // Existing shader code
                     ${density_frag}
                 `,
                 uniforms: {
-                    // 점 소스를 위한 좌표 배열
+                    // Coordinate array for point sources
                     pointPositions: { value: null },
-                    // 선 소스를 위한 좌표 배열
+                    // Coordinate array for line sources
                     linePositions: { value: null },
                     pointCount: { value: 0 },
-                    // 유효한 선의 개수
+                    // Number of valid lines
                     lineCount: { value: 0 },
                     radius: {
                         value: 0.0
@@ -55,27 +55,27 @@ export default class Density extends ShaderPass {
         this.landmarkMaxSize = MAX_TOTAL_PARTS;
         this.partsPerPerson = BODY_PART_ORDER.length;
         this.bodyConnectionIndices = [
-            // Torso (몸통)
+            // Torso
             [BODY_PART_ORDER.indexOf('head'), BODY_PART_ORDER.indexOf('center')],
             [BODY_PART_ORDER.indexOf('center'), BODY_PART_ORDER.indexOf('leftShoulder')],
             [BODY_PART_ORDER.indexOf('center'), BODY_PART_ORDER.indexOf('rightShoulder')],
-            [BODY_PART_ORDER.indexOf('leftShoulder'), BODY_PART_ORDER.indexOf('leftHeap')], // 왼쪽 어깨 -> 왼쪽 엉덩이
-            [BODY_PART_ORDER.indexOf('rightShoulder'), BODY_PART_ORDER.indexOf('rightHeap')], // 오른쪽 어깨 -> 오른쪽 엉덩이
-            [BODY_PART_ORDER.indexOf('leftHeap'), BODY_PART_ORDER.indexOf('rightHeap')], // 엉덩이 연결
+            [BODY_PART_ORDER.indexOf('leftShoulder'), BODY_PART_ORDER.indexOf('leftHeap')], // left shoulder -> left hip
+            [BODY_PART_ORDER.indexOf('rightShoulder'), BODY_PART_ORDER.indexOf('rightHeap')], // right shoulder -> right hip
+            [BODY_PART_ORDER.indexOf('leftHeap'), BODY_PART_ORDER.indexOf('rightHeap')], // hip connection
 
-            // Left Arm (왼팔) - [어깨 -> 팔꿈치], [팔꿈치 -> 손]
+            // Left Arm - [shoulder -> elbow], [elbow -> hand]
             [BODY_PART_ORDER.indexOf('leftShoulder'), BODY_PART_ORDER.indexOf('leftElbow')],
             [BODY_PART_ORDER.indexOf('leftElbow'), BODY_PART_ORDER.indexOf('leftHand')],
 
-            // Right Arm (오른팔) - [어깨 -> 팔꿈치], [팔꿈치 -> 손]
+            // Right Arm - [shoulder -> elbow], [elbow -> hand]
             [BODY_PART_ORDER.indexOf('rightShoulder'), BODY_PART_ORDER.indexOf('rightElbow')],
             [BODY_PART_ORDER.indexOf('rightElbow'), BODY_PART_ORDER.indexOf('rightHand')],
 
-            // Left Leg (왼다리) - [엉덩이 -> 무릎], [무릎 -> 발]
+            // Left Leg - [hip -> knee], [knee -> foot]
             [BODY_PART_ORDER.indexOf('leftHeap'), BODY_PART_ORDER.indexOf('leftKnee')],
             [BODY_PART_ORDER.indexOf('leftKnee'), BODY_PART_ORDER.indexOf('leftFoot')],
 
-            // Right Leg (오른다리) - [엉덩이 -> 무릎], [무릎 -> 발]
+            // Right Leg - [hip -> knee], [knee -> foot]
             [BODY_PART_ORDER.indexOf('rightHeap'), BODY_PART_ORDER.indexOf('rightKnee')],
             [BODY_PART_ORDER.indexOf('rightKnee'), BODY_PART_ORDER.indexOf('rightFoot')],
         ];
@@ -85,13 +85,13 @@ export default class Density extends ShaderPass {
 
     init() {
         super.init();
-        
+
         const MAX_TOTAL_PARTS = MAX_BODY_PARTS * MAX_PEOPLE;
-        // 점 좌표 배열 초기화
+        // Initialize point coordinate array
         this.uniforms.pointPositions.value = new Float32Array(MAX_TOTAL_PARTS * 2);
 
-        // 선 좌표 배열 초기화
-        this.uniforms.linePositions.value = new Float32Array(MAX_TOTAL_PARTS * 4); // 선 개수 * 점 2개 * xy 2개
+        // Initialize line coordinate array
+        this.uniforms.linePositions.value = new Float32Array(MAX_TOTAL_PARTS * 4); // num lines * 2 points * 2 xy components
     }
 
     update({ cursor_size, cellScale, sourcePos, numPeople, isAlone }) {
@@ -99,10 +99,10 @@ export default class Density extends ShaderPass {
         this.uniforms.radius.value = cursor_size;
         this.uniforms.px.value = cellScale;
 
-        // 여러 개의 소스 위치를 0~1로 변환해서 각 유니폼에 전달
+        // Convert multiple source positions to 0~1 range and pass to each uniform
         const toUv = ({ x, y }) => new THREE.Vector2((x + 1.0) * 0.5, (y + 1.0) * 0.5);
 
-        // 점 소스
+        // Point sources
         const validPointCoords = [];
         if (isAlone) {
             // console.log(sourcePos)
@@ -116,8 +116,8 @@ export default class Density extends ShaderPass {
                 console.warn("sourcePos overflow: ", sourcePos.length, ">", this.landmarkMaxSize);
             }
             const uvCoords = sourcePos.map(toUv);
-            
-            
+
+
             for (let i = 0; i < uvCoords.length; i++) {
                 if (uvCoords[i].x <= -1.0 && uvCoords[i].y <= -1.0) continue;
                 validPointCoords.push(uvCoords[i].x, uvCoords[i].y);
@@ -125,22 +125,22 @@ export default class Density extends ShaderPass {
             this.uniforms.pointPositions.value.set(validPointCoords);
             this.uniforms.pointCount.value = validPointCoords.length / 2;
 
-            // 선 소스
-            // 2-1. 총 몇 명의 데이터가 들어왔는지 계산
+            // Line sources
+            // 2-1. Calculate how many people's data has come in
             const validLineCoords = [];
             // const numPeople = uvCoords.length / this.partsPerPerson;
             console.log("Number of People:", numPeople);
 
-            // 2-2. 사람 수만큼 루프
+            // 2-2. Loop by number of people
             for (let i = 0; i < numPeople; i++) {
-                // 2-3. 이 사람의 데이터가 시작되는 "오프셋"
+                // 2-3. The "offset" where this person's data starts
                 const personOffset = i * this.partsPerPerson;
 
-                // 2-4. 뼈대 연결 규칙 순회
+                // 2-4. Iterate over skeleton connection rules
                 this.bodyConnectionIndices.forEach(([indexA, indexB]) => {
                     if (indexA === -1 || indexB === -1) return;
 
-                    // 2-5. [핵심] 오프셋을 더해 실제 인덱스 계산
+                    // 2-5. [Key] Add offset to calculate actual index
                     const actualIndexA = personOffset + indexA;
                     const actualIndexB = personOffset + indexB;
 
@@ -155,9 +155,9 @@ export default class Density extends ShaderPass {
                 });
             }
 
-            // 유효한 선 데이터를 Float32Array에 복사하고, 유효한 선의 개수를 업데이트합니다.
+            // Copy valid line data into Float32Array and update the count of valid lines.
             this.uniforms.linePositions.value.set(validLineCoords);
-            this.uniforms.lineCount.value = validLineCoords.length / 4; // 선 하나당 4개의 float
+            this.uniforms.lineCount.value = validLineCoords.length / 4; // 4 floats per line segment
         }
         super.update();
     }

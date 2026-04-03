@@ -9,7 +9,7 @@ class BodyTracking {
         this.landmarks = [];
         this.videoElement = null;
         this.pose = null;
-        this.running = false; // 루프 제어를 위한 플래그
+        this.running = false; // Flag for loop control
 
         this.people = [];
         this.bodyKeys = [
@@ -21,7 +21,7 @@ class BodyTracking {
 
 
     /**
-     * 한 사람(person)의 전체 신체 데이터 구조를 생성합니다.
+     * Creates the full body data structure for one person.
      * @returns {Object.<string, {coords: THREE.Vector2, coords_old: THREE.Vector2, diff: THREE.Vector2, timer: number, moved: boolean}>}
      */
     createPersonData() {
@@ -31,7 +31,7 @@ class BodyTracking {
     }
 
     /**
-     * 신체 부위 하나의 데이터 구조를 생성합니다.
+     * Creates the data structure for a single body part.
      * @returns {{coords: THREE.Vector2, coords_old: THREE.Vector2, diff: THREE.Vector2, timer: number, moved: boolean}}
      */
     createPartData() {
@@ -45,19 +45,19 @@ class BodyTracking {
     }
 
     async init(video) {
-        if (this.running) return; // 중복 실행 방지
+        if (this.running) return; // Prevent duplicate execution
         this.running = true;
 
         this.videoElement = video;
 
-        // 재초기화 시 이전 인스턴스가 있다면 안전하게 정리합니다.
+        // Safely clean up any existing instance on re-initialization.
         if (this.pose) {
             this.pose.close();
         }
 
         this.pose = new Pose({
             locateFile: (file) => {
-                return `/mediapipe/pose/${file}`; // 나중에 webpack이 복사해줄 경로
+                return `/mediapipe/pose/${file}`; // Path that webpack will copy later
             }
         });
 
@@ -78,10 +78,10 @@ class BodyTracking {
     }
 
     /**
-     * MediaPipe 결과를 this.people 배열에 업데이트합니다.
+     * Updates the this.people array with MediaPipe results.
      */
     handlePoseResult(results) {
-        if (!this.running) return; // 중복 실행 방지
+        if (!this.running) return; // Prevent duplicate execution
         this.landmarks = [results.poseLandmarks];
         if (results.poseLandmarks) {
             if (this.people.length === 0) {
@@ -111,31 +111,31 @@ class BodyTracking {
             this.updatePartCoords(personData.rightKnee, landmarks[26].x, landmarks[26].y);
         } else {
             this.people = [];
-            this.landmarks = []; // 이 부분이 누락되어 있었습니다.
+            this.landmarks = []; // This part was previously missing.
         }
     }
 
 
     async cameraStart() {
 
-        // 비디오 메타데이터가 로드되어야 videoWidth/Height를 알 수 있습니다.
+        // Video metadata must be loaded before videoWidth/Height can be known.
         if (this.videoElement.readyState < 1) { // readyState < 1: HAVE_NOTHING
             await new Promise(resolve => {
-                // 아직 로드되지 않았다면 리스너를 등록하고 기다림
+                // If not yet loaded, register a listener and wait
                 this.videoElement.onloadedmetadata = () => {
-                    this.videoElement.onloadedmetadata = null; // 리스너 제거
+                    this.videoElement.onloadedmetadata = null; // Remove listener
                     resolve();
                 };
             });
         }
 
-        // 비디오가 재생되면 매 프레임 추적을 시작합니다.
+        // Once the video is playing, start tracking every frame.
         const process = async () => {
-            // this.running 플래그가 false가 되면 루프가 멈춥니다.
+            // The loop stops when the this.running flag becomes false.
             if (!this.running) return;
 
             await this.pose.send({ image: this.videoElement });
-            // console.log("Processing Frame..."); // ⬅️ 이 로그가 찍히는지 확인
+            // console.log("Processing Frame..."); // ⬅️ Check if this log appears
             requestAnimationFrame(process);
         };
 
@@ -143,25 +143,25 @@ class BodyTracking {
     }
 
     /**
-     * 특정 신체 부위의 좌표와 움직임 상태를 업데이트합니다.
-     * @param {Object} partData - 업데이트할 신체 부위 데이터 객체 (예: personData.head)
-     * @param {number} x - 랜드마크의 x 좌표 (0.0 ~ 1.0)
-     * @param {number} y - 랜드마크의 y 좌표 (0.0 ~ 1.0)
+     * Updates the coordinates and movement state of a specific body part.
+     * @param {Object} partData - The body part data object to update (e.g. personData.head)
+     * @param {number} x - The x coordinate of the landmark (0.0 ~ 1.0)
+     * @param {number} y - The y coordinate of the landmark (0.0 ~ 1.0)
      */
     updatePartCoords(partData, x, y) {
         if (!partData) return;
 
-        // 타이머가 있다면 초기화
+        // Clear the timer if one exists
         if (partData.timer) clearTimeout(partData.timer);
 
         const screenX = Math.floor((1 - x) * Common.width);
         const screenY = Math.floor(y * Common.height);
 
-        // WebGL 좌표계(-1.0 ~ 1.0)로 변환하여 저장
+        // Convert to WebGL coordinate system (-1.0 ~ 1.0) and store
         partData.coords.set((screenX / Common.width) * 2 - 1, -(screenY / Common.height) * 2 + 1);
         partData.moved = true;
 
-        // 100ms 후 움직임 상태를 false로 변경
+        // Set movement state to false after 100ms
         partData.timer = setTimeout(() => {
             partData.moved = false;
         }, 100);
@@ -184,7 +184,7 @@ class BodyTracking {
     }
 
     /**
-     * 추적된 모든 사람의 데이터를 반환합니다.
+     * Returns the data for all tracked people.
      * @returns {Array<Object>}
      */
     getPeople() {
@@ -192,7 +192,7 @@ class BodyTracking {
     }
 
     getLandmarks() {
-        // landmarks가 정의되지 않았으면 빈 배열 반환
+        // Return an empty array if landmarks is not defined
         if (!this.landmarks || !Array.isArray(this.landmarks)) {
             return [];
         }
@@ -200,14 +200,14 @@ class BodyTracking {
     }
 
     /**
-     * MediaPipe 인스턴스와 추적 루프를 안전하게 종료합니다.
+     * Safely shuts down the MediaPipe instance and tracking loop.
      */
     destroy() {
         console.log("Destroying BodyTracking...");
-        // 1. requestAnimationFrame 루프를 중단시킵니다.
+        // 1. Stop the requestAnimationFrame loop.
         this.running = false;
 
-        // 2. MediaPipe Pose 인스턴스의 리소스를 해제합니다.
+        // 2. Release the resources of the MediaPipe Pose instance.
         if (this.pose) {
             this.pose.close();
             this.pose = null;

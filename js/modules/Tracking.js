@@ -16,25 +16,25 @@ class Tracking {
         this.people = [];
         this.running = false;
 
-        // Web Worker 관련 속성
+        // Web Worker related properties
         this.worker = null;
         this.isWorkerBusy = false;
         this.isWorkerReady = false;
         
-        // FPS 제한 설정 (60fps)
+        // FPS limit setting (60fps)
         this.fpsInterval = 1000 / 30;
         this.lastFrameTime = 0;
 
         this.canvasWidth = 0;
         this.canvasHeight = 0;
         
-        // Worker 재시작 관련
+        // Worker restart related
         this.workerRestartAttempts = 0;
         this.maxWorkerRestartAttempts = 3;
     }
 
     /**
-     * 신체 부위 하나의 데이터 구조를 생성합니다.
+     * Creates the data structure for a single body part.
      */
     createPartData() {
         return {
@@ -47,7 +47,7 @@ class Tracking {
     }
 
     /**
-     * 한 사람(person)의 전체 신체 데이터 구조를 생성합니다.
+     * Creates the full body data structure for a single person.
      */
     createPersonData() {
         const person = {};
@@ -58,25 +58,25 @@ class Tracking {
     }
 
     /**
-     * MediaPipe 대신 Web Worker를 생성합니다.
+     * Creates a Web Worker in place of MediaPipe.
      */
     async init(video) {
         this.running = false;
         this.video = video;
 
-        // 기존 Worker가 있다면 종료
+        // Terminate any existing Worker
         if (this.worker) {
             this.worker.terminate();
         }
 
-        // ✅ 비디오 메타데이터 로드 대기
+        // ✅ Wait for video metadata to load
         await this.waitForVideoReady();
 
-        // Web Worker 생성 (ES Module 지원)
+        // Create Web Worker (ES Module support)
         this.worker = new Worker(new URL('tracking.worker.js', import.meta.url), {
             type: 'module'
         });
-        // Worker 메시지 핸들러
+        // Worker message handler
         this.worker.onmessage = (event) => {
             const { type, payload } = event.data;
 
@@ -95,7 +95,7 @@ class Tracking {
                 console.error('Worker reported:', event.data.payload.message, event.data.payload.stack);
                 this.isWorkerBusy = false;
                 
-                // 심각한 에러 발생 시 Worker 재시작 시도
+                // Attempt to restart Worker on critical error
                 this.handleWorkerError();
             }
         };
@@ -106,8 +106,8 @@ class Tracking {
             this.handleWorkerError();
         };
 
-        // ✅ 비디오 크기 검증 후 OffscreenCanvas 생성
-        const scale = 0.3; // 해상도 조정 비율
+        // ✅ Validate video dimensions before creating OffscreenCanvas
+        const scale = 0.3; // Resolution adjustment ratio
         const videoWidth = this.video.videoWidth;
         const videoHeight = this.video.videoHeight;
         
@@ -116,7 +116,7 @@ class Tracking {
             throw new Error("Video not ready: invalid dimensions");
         }
         
-        // ✅ 캔버스 크기 저장 (createImageBitmap에서 사용)
+        // ✅ Store canvas dimensions (used by createImageBitmap)
         this.canvasWidth = Math.floor(videoWidth * scale);
         this.canvasHeight = Math.floor(videoHeight * scale);
         
@@ -128,7 +128,7 @@ class Tracking {
 
         const transferableCanvas = offscreenCanvas.transferControlToOffscreen();
 
-        // GH Pages 배포를 위한 경로 설정
+        // Path configuration for GH Pages deployment
         // const basePath = import.meta.env?.BASE_URL || './';
         
         this.worker.postMessage({
@@ -140,17 +140,17 @@ class Tracking {
     }
 
     /**
-     * ✅ 추가: 비디오 메타데이터 로드 대기
+     * ✅ Added: Wait for video metadata to load
      */
     async waitForVideoReady() {
         return new Promise((resolve, reject) => {
-            // 이미 준비되었으면 즉시 반환
+            // If already ready, return immediately
             if (this.video.readyState >= 2) {
                 resolve();
                 return;
             }
 
-            // 타임아웃 설정 (5초)
+            // Set timeout (5 seconds)
             const timeout = setTimeout(() => {
                 this.video.removeEventListener('loadedmetadata', onLoaded);
                 reject(new Error("Video failed to load metadata within 5 seconds"));
@@ -158,11 +158,11 @@ class Tracking {
 
             const onLoaded = () => {
                 clearTimeout(timeout);
-                // 추가 안전 체크: videoWidth/Height가 실제로 0이 아닌지 확인
+                // Additional safety check: confirm videoWidth/Height are not actually 0
                 if (this.video.videoWidth > 0 && this.video.videoHeight > 0) {
                     resolve();
                 } else {
-                    // 한번 더 기다려보기
+                    // Wait one more time
                     setTimeout(() => {
                         if (this.video.videoWidth > 0 && this.video.videoHeight > 0) {
                             resolve();
@@ -178,7 +178,7 @@ class Tracking {
     }
 
     /**
-     * ✅ 추가: Worker 에러 처리 및 재시작 로직
+     * ✅ Added: Worker error handling and restart logic
      */
     handleWorkerError() {
         if (this.workerRestartAttempts >= this.maxWorkerRestartAttempts) {
@@ -191,12 +191,12 @@ class Tracking {
         this.workerRestartAttempts++;
         this.isWorkerReady = false;
         
-        // 기존 Worker 종료 및 재시작
+        // Terminate existing Worker and restart
         if (this.worker) {
             this.worker.terminate();
         }
         
-        // 100ms 후 재시작
+        // Restart after 100ms
         setTimeout(() => {
             this.init(this.video);
         }, 100);
@@ -206,23 +206,23 @@ class Tracking {
         if (this.running) return;
         this.running = true;
 
-        // 루프 시작 시점의 시간을 기록
+        // Record the time at the start of the loop
         this.lastFrameTime = performance.now();
 
-        // 첫 프레임 요청
+        // Request the first frame
         requestAnimationFrame(this.process);
     }
 
     /**
-     * 매 프레임 실행되는 메인 루프 (60fps로 제한)
+     * Main loop executed every frame (capped at 60fps)
      */
     process = async (timestamp) => {
         if (!this.running) return;
 
-        // 다음 프레임을 즉시 요청 (루프 유지)
+        // Request next frame immediately (keep loop alive)
         requestAnimationFrame(this.process);
 
-        // FPS 제한 로직
+        // FPS cap logic
         const elapsed = timestamp - this.lastFrameTime;
         if (elapsed < this.fpsInterval) {
             return;
@@ -230,12 +230,12 @@ class Tracking {
 
         this.lastFrameTime = timestamp - (elapsed % this.fpsInterval);
 
-        // ✅ 추가: Worker 준비 상태 체크
+        // ✅ Added: Check Worker ready state
         if (!this.isWorkerReady) {
             return;
         }
 
-        // Worker가 이전 프레임을 처리 중이면 건너뛰기
+        // Skip if Worker is still processing the previous frame
         if (this.isWorkerBusy) {
             return;
         }
@@ -243,14 +243,14 @@ class Tracking {
         try {
             this.isWorkerBusy = true;
 
-            // 비디오에서 ImageBitmap 생성
+            // Create ImageBitmap from video
             const imageBitmap = await createImageBitmap(this.video, {
                 resizeWidth: this.canvasWidth,
                 resizeHeight: this.canvasHeight,
                 resizeQuality: 'low'
             });
 
-            // Worker에게 ImageBitmap과 타임스탬프 전송 (소유권 이전)
+            // Send ImageBitmap and timestamp to Worker (transfer ownership)
             this.worker.postMessage({
                 type: 'DETECT',
                 frame: imageBitmap,
@@ -264,7 +264,7 @@ class Tracking {
     }
 
     /**
-     * 감지된 포즈 결과를 처리하여 각 사람의 데이터를 업데이트합니다.
+     * Processes detected pose results and updates each person's data.
      */
     handlePoseResult(poseResult) {
         if (!poseResult.landmarks || poseResult.landmarks.length === 0) {
@@ -274,13 +274,13 @@ class Tracking {
         }
         this.landmarks = poseResult.landmarks;
 
-        // 감지된 사람 수만큼 순회
+        // Iterate over the number of detected people
         this.people = poseResult.landmarks.map((personLandmarks, personIndex) => {
             const personData = this.people[personIndex] || this.createPersonData();
 
             if (!personLandmarks || personLandmarks.length < 33) return personData;
 
-            // 주요 랜드마크 추출
+            // Extract key landmarks
             const head = personLandmarks[0];
             const leftHand = personLandmarks[15];
             const rightHand = personLandmarks[16];
@@ -291,7 +291,7 @@ class Tracking {
             const leftFoot = personLandmarks[29];
             const rightFoot = personLandmarks[30];
 
-            // 중간 지점 계산
+            // Calculate midpoints
             const neckX = (leftShoulder.x + rightShoulder.x) / 2;
             const neckY = (leftShoulder.y + rightShoulder.y) / 2;
             const heapX = (leftHeap.x + rightHeap.x) / 2;
@@ -302,7 +302,7 @@ class Tracking {
             const leftKnee = personLandmarks[25];
             const rightKnee = personLandmarks[26];
 
-            // 각 신체 부위 좌표 업데이트
+            // Update coordinates for each body part
             this.updatePartCoords(personData.head, head.x, head.y);
             this.updatePartCoords(personData.leftHand, leftHand.x, leftHand.y);
             this.updatePartCoords(personData.rightHand, rightHand.x, rightHand.y);
@@ -323,25 +323,25 @@ class Tracking {
     }
 
     /**
-     * 특정 신체 부위의 좌표와 움직임 상태를 업데이트합니다.
+     * Updates the coordinates and movement state of a specific body part.
      */
     updatePartCoords(partData, x, y) {
         if (!partData) return;
 
-        // 타이머가 있다면 초기화
+        // Reset timer if one exists
         if (partData.timer) clearTimeout(partData.timer);
 
         partData.coords.set((1 - x) * 2 - 1, -(y * 2 - 1));
         partData.moved = true;
 
-        // 100ms 후 움직임 상태를 false로 변경
+        // Set movement state to false after 100ms
         partData.timer = setTimeout(() => {
             partData.moved = false;
         }, 100);
     }
 
     /**
-     * 매 프레임마다 호출되어 각 신체 부위의 좌표 변화량을 계산합니다.
+     * Called every frame to calculate the coordinate delta for each body part.
      */
     update() {
         this.people.forEach(person => {
@@ -350,7 +350,7 @@ class Tracking {
                 part.diff.subVectors(part.coords, part.coords_old);
                 part.coords_old.copy(part.coords);
 
-                // 첫 프레임에서 diff 값이 비정상적으로 커지는 것을 방지
+                // Prevent diff from growing abnormally large on the first frame
                 if (part.coords_old.lengthSq() === 0) {
                     part.diff.set(0, 0);
                 }
@@ -359,14 +359,14 @@ class Tracking {
     }
 
     /**
-     * 추적을 중지합니다.
+     * Stops tracking.
      */
     stopTracking() {
         this.running = false;
     }
 
     /**
-     * 추적된 모든 사람의 데이터를 반환합니다.
+     * Returns data for all tracked people.
      */
     getPeople() {
         return this.people;
@@ -380,31 +380,31 @@ class Tracking {
     }
 
     /**
-     * MediaPipe 인스턴스와 추적 루프를 안전하게 종료합니다.
+     * Safely shuts down the MediaPipe instance and the tracking loop.
      */
     destroy() {
         console.log("Destroying Tracking...");
         
-        // requestAnimationFrame 루프를 중단시킵니다.
+        // Stop the requestAnimationFrame loop.
         this.running = false;
 
-        // Worker 종료
+        // Terminate Worker
         if (this.worker) {
             this.worker.terminate();
             this.worker = null;
         }
 
-        // MediaPipe PoseLandmarker 인스턴스의 리소스를 해제합니다.
+        // Release resources held by the MediaPipe PoseLandmarker instance.
         if (this.poseLandmarker) {
             this.poseLandmarker.close();
             this.poseLandmarker = null;
         }
 
-        // 데이터 배열을 초기화합니다.
+        // Clear data arrays.
         this.people = [];
         this.landmarks = [];
         
-        // 상태 플래그 초기화
+        // Reset state flags
         this.isWorkerBusy = false;
         this.isWorkerReady = false;
         this.workerRestartAttempts = 0;

@@ -3,48 +3,48 @@ import {
     PoseLandmarker
 } from '@mediapipe/tasks-vision';
 let poseLandmarker = null;
-let offscreenCanvas = null; // 워커가 제어할 캔버스
-let offctx = null; // 워커가 제어할 캔버스의 컨텍스트
+let offscreenCanvas = null; // Canvas controlled by the worker
+let offctx = null; // Context of the canvas controlled by the worker
 
 /**
- * MediaPipe PoseLandmarker를 초기화합니다.
+ * Initializes the MediaPipe PoseLandmarker.
  */
 async function initPoseLandmarker(wasmPath, modelPath) {
-    // 3. FilesetResolver를 사용합니다. (이 코드는 이제 내부적으로 importScripts를 호출하지 않습니다)
+    // 3. Use FilesetResolver. (This code no longer calls importScripts internally)
     const fileset = await FilesetResolver.forVisionTasks(wasmPath);
-    
+
     if (poseLandmarker) {
         poseLandmarker.close();
     }
-    
+
     poseLandmarker = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: {
             modelAssetPath: modelPath,
         },
-        runningMode: "VIDEO", 
+        runningMode: "VIDEO",
         numPoses: 2
     });
 
     console.log("Worker: PoseLandmarker initialized.");
-    // 4. 메인 스레드에 준비 완료 메시지 전송
+    // 4. Send ready message to main thread
     self.postMessage({ type: 'READY' });
 }
 
 /**
- * 메인 스레드로부터 메시지를 수신합니다.
+ * Receives messages from the main thread.
  */
 self.onmessage = async (event) => {
     const { type } = event.data;
-    
+
     try {
         if (type === 'INIT') {
             const { canvas, wasmPath, modelPath } = event.data;
 
-            offscreenCanvas = canvas; 
+            offscreenCanvas = canvas;
             offctx = offscreenCanvas.getContext("2d");
 
             await initPoseLandmarker(wasmPath, modelPath);
-        
+
         } else if (type === 'DETECT') {
             if (!poseLandmarker) {
                 console.error("Worker: PoseLandmarker not initialized.");
@@ -60,24 +60,24 @@ self.onmessage = async (event) => {
                 self.postMessage({ type: "RESULT", payload: null });
                 return;
             }
-            
+
             offctx.drawImage(frame, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
-            
-            // 5. detectForVideo 실행
+
+            // 5. Run detectForVideo
             const result = await poseLandmarker.detectForVideo(offscreenCanvas, timestamp);
-            
-            // 6. ImageBitmap의 메모리를 수동으로 해제합니다. (중요)
-            frame.close(); 
-            
-            // 7. 결과를 메인 스레드로 전송
+
+            // 6. Manually release ImageBitmap memory. (Important)
+            frame.close();
+
+            // 7. Send result to main thread
             self.postMessage({ type: 'RESULT', payload: result });
         }
     } catch (e) {
         console.error("Worker detection error:", e);
-        // 8. 에러 발생 시 메인 스레드에 에러 메시지 전송
-        self.postMessage({ 
-            type: 'ERROR', 
-            payload: { message: e.message, stack: e.stack } 
+        // 8. Send error message to main thread on error
+        self.postMessage({
+            type: 'ERROR',
+            payload: { message: e.message, stack: e.stack }
         });
     }
 };

@@ -1,192 +1,160 @@
-# Interactive Stable Fluid Web
+# Flowground
+
 ![WebGL](https://img.shields.io/badge/WebGL-GLSL-blue) ![JavaScript](https://img.shields.io/badge/Language-JavaScript-yellow) ![MediaPipe](https://img.shields.io/badge/AI-MediaPipe-orange)
 
-An interactive web-based framework for visualizing real-time pose-driven fluid (smoke) simulation using WebGL and Harmonic Function Mapping.
+Real-time, pose-driven fluid simulation in the browser. Move your body to generate smoke that reacts to your gestures.
 
-This project implements and visualizes a novel fluid interaction framework designed to overcome the limitations of conventional global noise methods. By combining **Harmonic Function Mapping** for localized control and **Simplex Noise** for natural turbulence, this framework provides a robust solution for generating high-fidelity smoke effects that react dynamically to user gestures directly in a web browser.
+Built on **Jos Stam's Stable Fluids** algorithm with **Harmonic Function Mapping** for localized body-to-fluid interaction and **Simplex Noise** for organic turbulence.
 
-## Live Demo
-[![Live Demo Thumbnail](readme/demo.gif)](https://ybg1219.github.io/Interactive-Stable-Fluid-Web/)
-
-↑ ↑ **Click the image above to see the simulation in action** ↑ ↑
-
-
-## Table of Contents
-1. [Background](#1-background)
-2. [Core Algorithms](#2-core-algorithms)
-3. [Pipeline](#3-pipeline)
-4. [Key Features](#4-key-features)
-5. [Tech Stack](#5-tech-stack)
-6. [Usage](#6-usage)
+![Demo](readme/demo.gif)
 
 ---
 
-## 1. Background
-Standard methods for interactive fluid simulation often face trade-offs between responsiveness and visual realism. Conventional approaches suffer from two major drawbacks:
+## Theory
 
-* **Unnatural Boundaries:** Directly injecting skeleton tracking coordinates as external forces leads to sharp, jagged boundaries and temporally discontinuous motion.
-* **Lack of Local Control:** Global turbulence methods (like standard Perlin/Simplex noise) apply texture-like effects globally, failing to reflect the specific directionality and energy of user gestures.
+This project implements a GPU-accelerated Navier-Stokes solver based on the following foundational work:
 
-This project addresses these issues by implementing a **Harmonic Function Mapping** technique specifically tailored for pose-driven data, ensuring that the fluid flows naturally and energetically from the user's movements without losing its smoke-like qualities.
+### Stable Fluids (Stam, 1999)
 
-<p align="center">
-  <img src="readme/Fig2.png" width="900"/>
-  <br>
-  <b>Figure 2. Comparison of turbulence generation methods.</b> (a) Raw density visualization shows sharp boundaries; (b) Simplex Noise lacks local responsiveness; (c) Harmonic Mapping alone creates structured waves; (d) The proposed combined method achieves natural, pose-responsive turbulence.
-</p>
+> Jos Stam. *"Stable Fluids."* SIGGRAPH 1999 Proceedings, pp. 121-128.
 
-## 2. Core Algorithms
-This framework is built upon two key technical contributions to solve the challenges of web-based fluid interaction:
+The core simulation uses Stam's unconditionally stable method for solving the incompressible Navier-Stokes equations in real time. The key insight is replacing explicit advection with a **Semi-Lagrangian** scheme that traces particles backward through the velocity field, guaranteeing stability at any time step.
+
+Each simulation frame follows these steps:
+
+1. **Advection** — Trace velocity and density fields backward through the current velocity field (Semi-Lagrangian with optional BFECC correction for reduced numerical dissipation)
+2. **External Forces** — Inject forces from body tracking, harmonic oscillation, curl noise, and buoyancy
+3. **Diffusion** — Solve viscous diffusion via iterative Jacobi relaxation
+4. **Projection** — Enforce incompressibility by computing the pressure field (Poisson equation via Jacobi iteration) and subtracting its gradient from the velocity field
+
+All steps run as WebGL fragment shaders on the GPU.
 
 ### Harmonic Function Mapping
-To overcome the limitations of global noise, this method generates a smoothly diverging vector field around the user's skeleton. It calculates a "harmonic oscillation" based on the distance and direction from skeleton segments. Crucially, an **Adjusted Harmonic Function** ($H(x)$) is used—shifted and scaled to remain non-negative—to prevent unintended force reversals. This ensures stable, directional energy transfer from the user to the fluid.
+
+Standard noise-based turbulence is global and directionless. This project introduces **Harmonic Function Mapping** to generate localized, directional force fields around the user's skeleton:
+
+1. **Interpolation** — For each pixel, compute projection point and parameter *t* along skeleton segments
+2. **Direction** — Calculate the vector from the segment toward the current pixel
+3. **Oscillation** — Apply an adjusted harmonic function H(x) = (cos(x) · sin(4x) + 2) / 2, shifted to remain non-negative, preventing force reversal
+4. **Attenuation** — Gaussian falloff ensures forces decay smoothly with distance from the skeleton
+
+This produces structured, body-responsive turbulence that global noise methods cannot achieve.
 
 <p align="center">
   <img src="readme/Fig3.png" width="720"/>
   <br>
-  <b>Figure 3. Harmonic Function Mapping Algorithm.</b> The process involves linear interpolation on skeleton segments, vector computation, and the application of harmonic oscillation with Gaussian attenuation.
+  <em>Harmonic Function Mapping: interpolation on skeleton segments with harmonic oscillation and Gaussian attenuation</em>
 </p>
-The algorithm generates external forces at the pixel level relative to skeleton segments through the following steps:
 
-1.  **Linear Interpolation:** Computes the projection point and interpolation ratio ($t$) on the segment.
-2.  **Vector Computation:** Calculates the direction vector ($\vec{d}$) and distance ($d$) toward the current pixel.
-3.  **Adjusted Harmonic Oscillation:**
-    To prevent unintended force reversal caused by negative values in the base function ($\cos(x)\sin(4x)$), a **shifted and scaled function $H(x)$** is applied to ensure non-negative values.
-4.  **Attenuation:** Applies **Gaussian Attenuation** to create a smooth force field diverging from the segment center.
+### References
 
-### Stable Fluids Solver
-To enable real-time performance on the web, the framework incorporates **Jos Stam's Stable Fluids** algorithm. Implemented via WebGL fragment shaders, it utilizes a **Semi-Lagrangian Advection** scheme to ensure numerical stability even at large time steps. This solver manages the velocity and density fields, handling advection, diffusion, and projection steps efficiently on the GPU.
+- Jos Stam, *"Stable Fluids"*, SIGGRAPH 1999
+- Jos Stam, *"Real-Time Fluid Dynamics for Games"*, GDC 2003
+- Stefan Gustavson, *"Simplex noise demystified"*, 2005
+- MediaPipe Pose Landmarker, Google
 
-## 3. Pipeline
-The framework processes data through the pipeline illustrated in Figure 1. It utilizes an asynchronous architecture to maintain high frame rates.
+---
+
+## Architecture
 
 <p align="center">
   <img src="readme/Fig1.png" width="720"/>
   <br>
-  <b>Figure 1. Software Architecture.</b> Overall data flow from webcam input to final rendering.
+  <em>Data flow from webcam input to final rendering</em>
 </p>
 
+1. **Webcam Stream** — Captures real-time video from the user's device
+2. **Pose Detection** — MediaPipe infers 33 joint landmarks in a **Web Worker** (decoupled from the render loop)
+3. **Force Generation** — Body data is converted to GPU force fields via Harmonic Mapping + Simplex Noise
+4. **Fluid Solver** — Velocity and density fields updated each frame on the GPU
+5. **Rendering** — Density mapped to color via customizable fragment shaders (aurora, ocean, heatmap palettes)
 
-1.  **Webcam Stream Input:** Acquires real-time video frames from the user's device.
-2.  **Pose Detection (Web Worker):** Uses **MediaPipe** to infer 33 joint landmarks. This process is offloaded to a **Web Worker** to decouple heavy computation from the main rendering loop, preventing frame drops.
-3.  **Force Field Generation:** Converts pose data into external forces using **Harmonic Function Mapping** combined with background Simplex Noise.
-4.  **Fluid Simulation:** Updates velocity and density fields using the GPU-accelerated Stable Fluids solver.
-5.  **Rendering:** Visualizes the fluid with customizable styles (color, AR composition) in the fragment shader.
+---
 
-## 4. Key Features
+## Features
 
-### Interaction & Performance
-* **Real-Time Pose Tracking:** Decoupled Web Worker architecture ensures smooth tracking without UI lag.
-* **Localized Fluid Control:** Fluid responds dynamically to the direction and speed of specific body parts (hands, arms).
-* **No Plugins Required:** Runs entirely in standard browsers (Chrome, Edge) using HTML5 and WebGL.
+- **Body-driven interaction** — Fluid responds to hand direction, arm speed, and full-body movement
+- **Real-time GPU simulation** — Stable Fluids solver running entirely in WebGL shaders
+- **Async pose tracking** — Web Worker architecture prevents UI jank
+- **AR composition** — Overlay fluid on live webcam feed
+- **Customizable visuals** — Multiple color palettes, adjustable parameters via GUI
+- **No plugins** — Runs in any modern browser (Chrome, Firefox, Edge)
 
-### Visual Customization
-* **Style Variations:** Toggle between different visual tones (Cool/Warm) by modifying the color mapping in real-time.
 <p align="center">
   <img src="readme/Fig9.png" width="720"/>
   <br>
-  <b>Figure 9. Visual Style Variations</b>
+  <em>Visual style variations</em>
 </p>
-
-* **AR-like Composition:** Overlay the simulated smoke onto the live webcam feed for an Augmented Reality experience.
 
 <p align="center">
   <img src="readme/Fig10.png" width="720"/>
   <br>
-  <b>Figure 10. AR-like Composition.</b> The smoke layer is composited over the live video feed.
+  <em>AR composition: fluid overlaid on live webcam</em>
 </p>
-
-### Comprehensive UI Controls
-* **Simulation Parameters:** Adjust `Oscillation Strength`, `Simplex Noise Strength`, `Buoyancy`, and `Viscosity` on the fly.
-* **Debug Options:** Toggle mouse interaction vs. webcam interaction to test fluid behaviors independently.
-
-## 5. Tech Stack
-* **Language:** JavaScript (ES6+), GLSL (OpenGL Shading Language).
-* **Core Logic:** WebGL for GPU-accelerated physics simulation.
-* **AI/CV:** MediaPipe Pose for skeleton tracking.
-* **Parallel Processing:** Web Workers for asynchronous data handling.
-* **Frontend:** HTML5, CSS3, tailwind.css.
-
-## 6. Usage
-
-### Requirements
-* A modern web browser with WebGL support (e.g., Chrome, Firefox, Edge).
-* A functional webcam.
-
-### Running the Application
-1.  Clone this repository to your local machine.
-2.  Open the project folder in Visual Studio Code.
-3.  Install the necessary dependencies:
-    ```bash
-    npm install
-    ```
-4.  Start the local development server:
-    ```bash
-    npm run dev
-    ```
-5.  Open your browser and navigate to the local URL provided in the terminal (usually `http://localhost:3001` or similar).
-6.  Allow webcam access when prompted by the browser.
-
-### Configuration
-You can adjust simulation parameters in real-time using the GUI panel (top-right corner).
-
-**Interaction & Forces**
-* **`isMouse`**: Switches the interaction mode. If checked, uses the mouse cursor; if unchecked, uses webcam pose estimation.
-* **`osc_strength`**: Controls the intensity of the **Harmonic Function** force generated by body movements.
-* **`n_strength`**: Controls the intensity of the background **Simplex Noise** turbulence.
-* **`buoyancy`**: Adjusts the upward force applied to the fluid (how fast the smoke rises).
-* **`mouse_force`**: Sets the magnitude of the external force when using mouse interaction.
-* **`cursor_size`**: Controls the radius of the force/smoke emission (applies to both mouse and skeleton joints).
-
-**Fluid Solver Settings**
-* **`isViscous`**: Enables or disables the viscosity diffusion step.
-* **`viscous`**: Sets the viscosity coefficient. Higher values make the fluid thicker (resist flow).
-* **`iterations_viscous`**: Number of solver iterations for the diffusion step. Higher values are more accurate but computationally expensive.
-* **`iterations_poisson`**: Number of solver iterations for the pressure projection step (ensures incompressibility).
-* **`dt`**: The time step size (delta time). Controls the simulation speed.
-* **`BFECC`**: Enables **Back and Forth Error Compensation and Correction**. This reduces numerical dissipation, keeping the smoke details sharper.
-
-## 📷 Troubleshooting: Camera Access
-
-If the camera permission popup does not appear or you cannot start the real-time interaction, please check the following steps. This issue is typically related to **browser security policies** rather than a software error.
-
-### 1. Run in a Secure Context (HTTPS or localhost)
-Modern web browsers enforce strict security policies for the `getUserMedia()` API. Camera access is **blocked** if the site is served over an insecure connection.
-
-| Environment | Status | Reason |
-| :--- | :--- | :--- |
-| `file://` (Opening HTML directly) | ❌ **Not Supported** | Browsers treat local files as insecure. |
-| `http://your-server.com` | ❌ **Not Supported** | Plain HTTP is insecure. |
-| `https://your-domain.com` | ✅ **Supported** | Secure context. |
-| `http://localhost:PORT` | ✅ **Supported** | Localhost is treated as a secure context. |
-
-**Recommended Local Setup:**
-If you are testing locally, do not double-click the `index.html` file. Instead, run a simple local server:
-
-### 2. Manually Enable Permissions
-If you previously denied camera access, the browser will likely block future requests silently. To reset this:
-1.  Click the **Lock icon (🔒)** next to the URL address bar.
-2.  Find **Camera** permissions.
-3.  Select **Allow** (or Reset permission).
-4.  **Reload** the page.
-
-### 3. User Interaction Trigger
-Most browsers require a distinct user gesture to activate the camera. Ensure you have explicitly clicked the **"Enable Webcam"** or **"Start Camera"** button on the interface. The permission popup may not trigger automatically on page load.
-
-### 4. Check Hardware Availability
-* Ensure no other application (e.g., Zoom, Microsoft Teams, Discord) is currently using the webcam.
-* Verify the camera is physically connected and recognized by your OS.
-
-### 5. Advanced Debugging
-If the issue persists, open the **Developer Console** (`F12` or `Right Click -> Inspect -> Console`) and look for errors related to:
-* `getUserMedia()`
-* `PermissionDeniedError`
-* `InsecureContext`
 
 ---
 
-**Still having issues?**
-If you have followed all the steps above and cannot access the camera, please open an Issue with the following details:
-* Browser Name & Version (e.g., Chrome 120.0)
-* Operating System (e.g., Windows 11, macOS Sonoma)
-* Connection Type (e.g., localhost vs. HTTPS deployment)
+## Getting Started
+
+### Requirements
+- Modern browser with WebGL (Chrome, Firefox, Edge)
+- Webcam (optional — sample video fallback included)
+
+### Install & Run
+```bash
+git clone https://github.com/ellenlivia-mem0/flowground.git
+cd flowground
+npm install
+npm run dev
+```
+
+Open `http://localhost:3001` and allow camera access (or choose the sample video option).
+
+### Controls
+
+The GUI panel (bottom-right, click to expand) exposes all simulation parameters:
+
+| Parameter | Description |
+|---|---|
+| `isMouse` | Switch between mouse and webcam interaction |
+| `osc_strength` | Harmonic oscillation force intensity |
+| `n_strength` | Background Simplex Noise turbulence |
+| `buoyancy` | Upward force on the fluid |
+| `mouse_force` | External force magnitude (mouse mode) |
+| `cursor_size` | Radius of force/smoke emission |
+| `isViscous` | Enable viscous diffusion |
+| `viscous` | Viscosity coefficient |
+| `dt` | Simulation time step |
+| `BFECC` | Back and Forth Error Compensation (sharper details) |
+
+---
+
+## Tech Stack
+
+- **Simulation** — WebGL / GLSL fragment shaders
+- **Pose Tracking** — MediaPipe Pose Landmarker
+- **Rendering** — Three.js
+- **Async** — Web Workers
+- **UI** — Tailwind CSS, dat.GUI
+- **Build** — Webpack, Babel
+
+---
+
+## Camera Troubleshooting
+
+Camera access requires a **secure context** (`https://` or `localhost`).
+
+| Environment | Works? |
+|---|---|
+| `file://` (opening HTML directly) | No |
+| `http://` (non-localhost) | No |
+| `https://` | Yes |
+| `http://localhost` | Yes |
+
+If you previously denied camera access, click the lock icon in the URL bar to reset permissions and reload.
+
+---
+
+## License
+
+MIT

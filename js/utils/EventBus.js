@@ -21,10 +21,10 @@ class EventBus{
     }
 
     /**
-     * Dispatch an event. ( publish)
-     * @param {string} event - 이벤트 이름
-     * @param {Object} detail - 이벤트와 함께 전달할 데이터 객체
-     */
+     * Dispatch an event. ( publish)
+     * @param {string} event - Event name
+     * @param {Object} detail - Data object to pass along with the event
+     */
     emit(event, detail = {}){
         this.bus.dispatchEvent(new CustomEvent(event, { detail }));
     }

@@ -74,7 +74,7 @@ export default class DensityAdvection extends ShaderPass{
             fragmentShader: density_advection_frag,
             uniforms: this.uniforms
         });
-        // 테두리 선분 4개 생성.
+        // Create 4 boundary line segments.
         this.line = new THREE.LineSegments(boundaryG, boundaryM);
         this.scene.add(this.line);
     }
@@ -82,7 +82,7 @@ export default class DensityAdvection extends ShaderPass{
     update({ dt, isBounce, BFECC }){
 
         this.uniforms.dt.value = dt;
-        this.line.visible = isBounce; // 플래그 값에 따라 시각화 결정.
+        this.line.visible = isBounce; // Determine visualization based on flag value.
         this.uniforms.isBFECC.value = BFECC;
 
         super.update();

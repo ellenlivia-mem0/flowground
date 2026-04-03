@@ -1,198 +1,191 @@
 import WebGL from './modules/WebGL.js';
-import VideoManager from './modules/VideoManager.js'; // 웹캠 제어를 위해 import
+import VideoManager from './modules/VideoManager.js';
 
-// 개발 환경 플래그 설정
 if (!window.isDev) window.isDev = false;
 
-/**
- * 메인 실행 로직
- */
 (function main() {
     setupBodyStyles();
-    // initWebGL(); // 기존 바로 실행 코드 주석 처리
-    createCameraPermissionUI(); // 권한 요청 UI 먼저 생성
-    // createWebcamToggleUI(); // 이 UI는 initWebGL 완료 후 생성하는 것이 좋으나, 우선 권한 UI부터 처리
+    createCameraPermissionUI();
 })();
 
-/**
- * 1. Body 기본 스타일 설정
- * 전체 화면, 배경색, 오버플로우 숨김 등을 설정합니다.
- */
 function setupBodyStyles() {
-    document.body.classList.add('relative', 'w-full', 'h-full', 'overflow-hidden', 'bg-stone-100', 'm-0', 'p-0');
+    document.body.classList.add('relative', 'w-full', 'h-full', 'overflow-hidden', 'bg-black', 'm-0', 'p-0');
 }
 
-/**
- * 2. WebGL 인스턴스 생성
- * Canvas가 document.body에 추가됩니다.
- * @param {boolean} useWebcam - 웹캠 사용 여부
- */
 function initWebGL(useWebcam) {
     new WebGL({
         $wrapper: document.body,
         useWebcam: useWebcam
     });
 
-    // WebGL 초기화 후 토글 UI 생성
-    createWebcamToggleUI();
+    createOverlayUI();
     setupWebcamToggleEvent();
 }
 
-/**
- * 초기 카메라 권한 요청 UI 생성
- */
+// ─── Permission screen ───
+
 function createCameraPermissionUI() {
     const uiContainer = document.createElement('div');
     uiContainer.id = 'camera-permission-ui';
-    uiContainer.className = "absolute inset-0 z-[100] flex items-center justify-center bg-gray-900/95 backdrop-blur-sm";
+    uiContainer.className = "absolute inset-0 z-[100] flex items-center justify-center";
 
     uiContainer.innerHTML = `
-        <div class="relative flex flex-col items-center gap-6 p-10 max-w-md w-full bg-gray-800/80 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl text-center transform transition-all duration-300 scale-100">
-            
-            <div class="w-20 h-20 bg-indigo-600/20 rounded-full flex items-center justify-center mb-2">
-                <span class="text-4xl">📷</span>
+        <style>
+            #camera-permission-ui {
+                background: radial-gradient(ellipse at 30% 50%, rgba(88, 28, 135, 0.15), transparent 60%),
+                            radial-gradient(ellipse at 70% 50%, rgba(59, 7, 100, 0.1), transparent 60%),
+                            rgba(3, 0, 15, 0.97);
+            }
+            @keyframes float-in {
+                from { opacity: 0; transform: translateY(20px) scale(0.96); }
+                to   { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            .permission-card {
+                animation: float-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }
+            @keyframes pulse-ring {
+                0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.3); }
+                50% { box-shadow: 0 0 0 12px rgba(139, 92, 246, 0); }
+            }
+            .icon-ring { animation: pulse-ring 2.5s ease-in-out infinite; }
+        </style>
+        <div class="permission-card relative flex flex-col items-center gap-8 p-12 max-w-sm w-full bg-white/[0.04] backdrop-blur-2xl border border-white/[0.06] rounded-[2rem] text-center">
+
+            <div class="icon-ring w-16 h-16 bg-violet-500/10 border border-violet-400/20 rounded-2xl flex items-center justify-center">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(196,181,253,0.9)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/>
+                    <circle cx="12" cy="13" r="4"/>
+                </svg>
             </div>
 
-            <div class="space-y-2">
-                <h2 class="text-2xl font-bold text-white tracking-tight">카메라 권한 요청</h2>
-                <p class="text-gray-300 text-sm leading-relaxed">
-                    이 웹사이트는 웹캠을 배경으로 사용하여<br/>
-                    <span class="text-indigo-400 font-semibold">증강 현실 유체 시뮬레이션</span>을 제공합니다.
+            <div class="space-y-3">
+                <h2 class="text-xl font-semibold text-white/90 tracking-tight">Camera Access</h2>
+                <p class="text-white/40 text-sm leading-relaxed max-w-[280px]">
+                    Your webcam powers the
+                    <span class="text-violet-300/80">fluid simulation</span>
+                    background in real time.
                 </p>
             </div>
 
-            <div class="w-full space-y-3 pt-2">
-                <button id="btn-allow-camera" class="w-full group relative flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white text-base font-bold py-4 rounded-xl shadow-lg transition-all duration-200 overflow-hidden">
-                    <span class="relative z-10">웹캠 허용하고 시작하기</span>
-                    <div class="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
+            <div class="w-full space-y-2.5">
+                <button id="btn-allow-camera" class="w-full flex items-center justify-center bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium py-3.5 rounded-xl transition-all duration-200 shadow-lg shadow-violet-600/20 hover:shadow-violet-500/30">
+                    Enable Camera
                 </button>
-
-                <button id="btn-deny-camera" class="w-full group relative flex items-center justify-center bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white text-sm font-medium py-3 rounded-xl transition-all duration-200 border border-white/5 hover:border-white/10">
-                    대체 비디오로 테스트하기
+                <button id="btn-deny-camera" class="w-full flex items-center justify-center text-white/30 hover:text-white/60 text-sm py-3 rounded-xl transition-colors duration-200">
+                    Use sample video instead
                 </button>
             </div>
 
-            <p class="text-gray-500 text-xs">
-                * 카메라는 오직 실시간 반응형 배경으로만 사용되며,<br/>서버에 저장되거나 전송되지 않습니다.
+            <p class="text-white/20 text-[11px] leading-relaxed">
+                Camera feed stays local. Nothing is recorded or sent.
             </p>
         </div>
     `;
 
     document.body.appendChild(uiContainer);
 
-    // 이벤트 리스너
-    document.getElementById('btn-allow-camera').addEventListener('click', () => {
-        handlePermissionChoice(true);
-    });
-
-    document.getElementById('btn-deny-camera').addEventListener('click', () => {
-        handlePermissionChoice(false);
-    });
+    document.getElementById('btn-allow-camera').addEventListener('click', () => handlePermissionChoice(true));
+    document.getElementById('btn-deny-camera').addEventListener('click', () => handlePermissionChoice(false));
 }
 
-/**
- * 권한 선택 처리
- */
 function handlePermissionChoice(allowed) {
     const ui = document.getElementById('camera-permission-ui');
     if (ui) {
-        // 부드럽게 사라지는 효과
         ui.style.opacity = '0';
-        ui.style.transition = 'opacity 0.5s ease-out';
-        setTimeout(() => {
-            ui.remove();
-        }, 500);
+        ui.style.transition = 'opacity 0.4s ease-out';
+        setTimeout(() => ui.remove(), 400);
     }
-
     initWebGL(allowed);
 }
 
-/**
- * 3. 웹캠 토글 UI 생성 및 DOM 추가 (기존 코드 유지)
- */
-function createWebcamToggleUI() {
-    // 중복 생성 방지
-    if (document.getElementById('webcam-ui-container')) return;
+// ─── Main overlay (title, controls, QR) ───
 
-    const uiContainer = document.createElement('div');
-    uiContainer.id = 'webcam-ui-container';
-    // UI 컨테이너는 클릭 이벤트를 통과시키도록 설정 (pointer-events-none)
-    uiContainer.className = "absolute inset-0 z-50 pointer-events-none";
+function createOverlayUI() {
+    if (document.getElementById('overlay-ui')) return;
 
-    uiContainer.innerHTML = `
-        <!-- 버튼 패널: 왼쪽 상단 배치 -->
-        <div class="absolute bottom-6 left-6 pointer-events-auto font-sans">
-            <div class="flex flex-col items-start gap-3 p-5 bg-gray-900/60 backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl transition-transform hover:scale-105">
-                
-                <button id="btn-enable-webcam" class="group relative flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold px-6 py-3 rounded-xl shadow-lg transition-all duration-200 w-full overflow-hidden">
-                    <span class="relative z-10 flex items-center gap-2">
-                        <span id="btn-icon">📷</span> 
-                        <span id="btn-text">웹캠 배경 켜기</span>
-                    </span>
-                    <!-- 호버 시 빛나는 효과 -->
-                    <div class="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
+    const overlay = document.createElement('div');
+    overlay.id = 'overlay-ui';
+    overlay.className = "absolute inset-0 z-50 pointer-events-none";
+
+    overlay.innerHTML = `
+        <style>
+            @keyframes fade-up {
+                from { opacity: 0; transform: translateY(8px); }
+                to   { opacity: 1; transform: translateY(0); }
+            }
+            .overlay-fade { animation: fade-up 0.8s ease-out forwards; }
+            .overlay-fade-delay { animation: fade-up 0.8s 0.2s ease-out both; }
+            .overlay-fade-delay2 { animation: fade-up 0.8s 0.4s ease-out both; }
+        </style>
+
+        <!-- Top bar -->
+        <div class="absolute top-0 left-0 right-0 flex items-start justify-between p-6 md:p-8">
+
+            <!-- Left: title -->
+            <div class="overlay-fade flex flex-col gap-1 pointer-events-auto">
+                <h1 class="font-dancing text-2xl md:text-3xl text-white/80 leading-none tracking-wide">Flowground</h1>
+                <p class="text-[10px] md:text-xs text-white/25 tracking-widest uppercase">Interactive Fluid Simulation</p>
+            </div>
+
+            <!-- Right: QR code + handle -->
+            <div class="overlay-fade-delay flex flex-col items-center gap-2 pointer-events-auto">
+                <a href="https://instagram.com/ellen_in_sf" target="_blank" rel="noopener"
+                   class="group flex flex-col items-center gap-1.5 p-2.5 bg-white/[0.04] hover:bg-white/[0.08] backdrop-blur-xl border border-white/[0.06] rounded-2xl transition-all duration-300">
+                    <img src="image/ig_qr.png" alt="Instagram QR" class="w-16 h-16 md:w-20 md:h-20 rounded-lg opacity-70 group-hover:opacity-100 transition-opacity" />
+                    <span class="text-[10px] text-white/40 group-hover:text-white/70 transition-colors">@ellen_in_sf</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Bottom bar -->
+        <div class="absolute bottom-0 left-0 right-0 flex items-end justify-between p-5 md:p-8">
+
+            <!-- Left: webcam toggle -->
+            <div class="overlay-fade-delay2 pointer-events-auto">
+                <button id="btn-enable-webcam" class="flex items-center gap-2.5 bg-white/[0.05] hover:bg-white/[0.1] backdrop-blur-xl border border-white/[0.07] text-white/60 hover:text-white/90 text-xs font-medium px-4 py-2.5 rounded-xl transition-all duration-200">
+                    <span id="btn-icon" class="text-sm">📷</span>
+                    <span id="btn-text">Webcam</span>
                 </button>
-                
-                <div class="flex items-start gap-2 px-1">
-                    <span class="text-yellow-400 text-sm mt-0.5 animate-bounce">💡</span>
-                    <p class="text-indigo-100 text-xs font-medium leading-relaxed opacity-90">
-                        증강 현실 효과를 위해<br/>
-                        <span class="text-white border-b border-white/20 pb-0.5">웹캠 배경</span>을 켜보세요!
-                    </p>
-                </div>
+            </div>
+
+            <!-- Right: minimal credit -->
+            <div class="overlay-fade-delay2 pointer-events-auto">
+                <p class="text-[10px] text-white/15 tracking-wide">
+                    Move your body to interact
+                </p>
             </div>
         </div>
     `;
 
-    document.body.appendChild(uiContainer);
+    document.body.appendChild(overlay);
 }
 
-/**
- * 4. 버튼 이벤트 핸들러 설정
- * 웹캠 배경 활성화/비활성화 기능을 연결합니다.
- */
+// ─── Webcam toggle ───
+
 function setupWebcamToggleEvent() {
     const btnToggle = document.getElementById('btn-enable-webcam');
     const btnText = document.getElementById('btn-text');
     const btnIcon = document.getElementById('btn-icon');
-
-    let isWebcamVisible = false; // 현재 웹캠 상태 추적
+    let isWebcamVisible = false;
 
     if (!btnToggle) return;
 
     btnToggle.addEventListener('click', () => {
-        // VideoManager에서 비디오 엘리먼트 가져오기
         const video = VideoManager.getElement();
-
         if (video) {
             isWebcamVisible = !isWebcamVisible;
-
-            // 비디오 투명도 조절로 토글 (0: 안보임, 1: 보임)
-            // (WebGL 배경이 투명해야 웹캠이 보입니다. WebGL 생성 시 alpha: true 확인 필요)
             video.style.opacity = isWebcamVisible ? '0.3' : '0';
-
-            // 버튼 UI 업데이트
-            updateToggleButtonUI(isWebcamVisible, btnText, btnIcon, btnToggle);
+            if (isWebcamVisible) {
+                btnText.innerText = "Hide";
+                btnIcon.innerText = "👁";
+                btnToggle.classList.add('bg-violet-600/20', 'border-violet-400/20');
+            } else {
+                btnText.innerText = "Webcam";
+                btnIcon.innerText = "📷";
+                btnToggle.classList.remove('bg-violet-600/20', 'border-violet-400/20');
+            }
         } else {
-            console.warn("웹캠 비디오 요소를 찾을 수 없습니다. (권한 허용 필요)");
-            alert("카메라가 준비되지 않았습니다. 잠시 후 다시 시도하거나 브라우저 권한을 확인해주세요.");
+            alert("Camera is not ready. Please try again or check browser permissions.");
         }
     });
-}
-
-/**
- * 토글 버튼의 텍스트와 스타일을 상태에 따라 업데이트합니다.
- */
-function updateToggleButtonUI(isVisible, textEl, iconEl, btnEl) {
-    if (isVisible) {
-        textEl.innerText = "웹캠 배경 끄기";
-        iconEl.innerText = "🚫";
-        btnEl.classList.replace('bg-indigo-600', 'bg-rose-600');
-        btnEl.classList.replace('hover:bg-indigo-500', 'hover:bg-rose-500');
-    } else {
-        textEl.innerText = "웹캠 배경 켜기";
-        iconEl.innerText = "📷";
-        btnEl.classList.replace('bg-rose-600', 'bg-indigo-600');
-        btnEl.classList.replace('hover:bg-rose-500', 'hover:bg-indigo-500');
-    }
 }
